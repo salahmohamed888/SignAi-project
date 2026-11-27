@@ -1,0 +1,8 @@
+Model,Accuracy
+Stacking,99.31
+SVM,99.29
+Random Forest,99.13
+Bagging,99.05
+Logistic Regression,98.93
+Decision Tree,98.57
+AdaBoost,95.76
