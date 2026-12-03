@@ -7,22 +7,64 @@ import numpy as np
 from PIL import Image
 
 # =====================================
-# 1. Project settings
+# 1. Project settings - V2
 # =====================================
 
 DATASET_PATH = Path("data/raw/asl_alphabet_train")
 MODEL_PATH = Path("models/hand_landmarker.task")
 
-OUTPUT_PATH = Path("data/processed/landmarks_dataset.csv")
-FAILED_PATH = Path("results/failed_images.csv")
+OUTPUT_PATH = Path(
+    "data/processed/v2/landmarks_dataset.csv"
+)
 
-CLASSES = ["A", "B", "C", "D", "E",
-           "F", "G", "H", "I", "K"]
+FAILED_PATH = Path(
+    "results/v2/failed_images.csv"
+)
+
+CLASSES = [
+    "A", "B", "C", "D", "E", "F", "G",
+    "H", "I", "K", "L", "M", "N", "O",
+    "P", "Q", "R", "S", "T", "U", "V",
+    "W", "X", "Y",
+    "del", "nothing", "space"
+]
 
 EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 # =====================================
-# 2. MediaPipe configuration
+# 2. Validate project paths
+# =====================================
+
+if not DATASET_PATH.exists():
+    raise FileNotFoundError(
+        f"Dataset folder not found: {DATASET_PATH}"
+    )
+
+if not MODEL_PATH.exists():
+    raise FileNotFoundError(
+        f"MediaPipe model not found: {MODEL_PATH}"
+    )
+
+missing_classes = [
+    label for label in CLASSES
+    if not (DATASET_PATH / label).is_dir()
+]
+
+if missing_classes:
+    raise FileNotFoundError(
+        f"Missing class folders: {missing_classes}"
+    )
+
+OUTPUT_PATH.parent.mkdir(
+    parents=True, exist_ok=True
+)
+
+FAILED_PATH.parent.mkdir(
+    parents=True, exist_ok=True
+)
+
+# =====================================
+# 3. MediaPipe configuration
 # =====================================
 
 BaseOptions = mp.tasks.BaseOptions
@@ -41,23 +83,21 @@ options = Options(
 )
 
 # =====================================
-# 3. Feature extraction function
+# 4. Feature extraction function
 # =====================================
 
 def extract_features(landmarks):
 
-    # Convert 21 landmarks into a NumPy array
     points = np.array([
         [point.x, point.y, point.z]
         for point in landmarks
     ], dtype=np.float32)
 
-    # Use wrist (landmark 0) as the origin
+    # Wrist as origin
     wrist = points[0].copy()
     points = points - wrist
 
-    # Normalize hand size using the maximum
-    # XY distance from the wrist
+    # Normalize hand size
     distances = np.linalg.norm(
         points[:, :2], axis=1
     )
@@ -69,21 +109,13 @@ def extract_features(landmarks):
 
     points = points / scale
 
-    # Flatten 21 x 3 into 63 features
+    # 21 landmarks x 3 coordinates = 63 features
     return points.flatten()
 
 
 # =====================================
-# 4. Prepare output files
+# 5. Prepare CSV files
 # =====================================
-
-OUTPUT_PATH.parent.mkdir(
-    parents=True, exist_ok=True
-)
-
-FAILED_PATH.parent.mkdir(
-    parents=True, exist_ok=True
-)
 
 feature_columns = []
 
@@ -98,9 +130,15 @@ total_images = 0
 successful_images = 0
 failed_images = 0
 
+class_results = []
+
 # =====================================
-# 5. Process the dataset
+# 6. Process dataset
 # =====================================
+
+print("========== SIGN AI V2 EXTRACTION ==========")
+print(f"Classes: {len(CLASSES)}")
+print(f"Output: {OUTPUT_PATH}")
 
 with (
     HandLandmarker.create_from_options(options) as landmarker,
@@ -112,11 +150,13 @@ with (
     failed_writer = csv.writer(failed_file)
 
     feature_writer.writerow(csv_header)
-    failed_writer.writerow(["image_path", "label", "reason"])
+    failed_writer.writerow([
+        "image_path", "label", "reason"
+    ])
 
-    for letter in CLASSES:
+    for label in CLASSES:
 
-        folder = DATASET_PATH / letter
+        folder = DATASET_PATH / label
 
         image_paths = sorted([
             path for path in folder.iterdir()
@@ -127,15 +167,16 @@ with (
         class_success = 0
         class_failed = 0
 
-        print(f"\nProcessing class: {letter}")
+        print(f"\nProcessing class: {label}")
         print(f"Images found: {len(image_paths)}")
 
-        for index, image_path in enumerate(image_paths, start=1):
+        for index, image_path in enumerate(
+            image_paths, start=1
+        ):
 
             total_images += 1
 
             try:
-                # Read original RGB image
                 image = Image.open(
                     image_path
                 ).convert("RGB")
@@ -147,80 +188,96 @@ with (
                     data=image_array
                 )
 
-                # Detect hand
                 result = landmarker.detect(mp_image)
 
                 if not result.hand_landmarks:
-                    failed_images += 1
-                    class_failed += 1
-
                     failed_writer.writerow([
                         str(image_path),
-                        letter,
+                        label,
                         "No hand detected"
                     ])
+
+                    failed_images += 1
+                    class_failed += 1
                     continue
 
-                # Extract 21 landmarks
                 landmarks = result.hand_landmarks[0]
 
                 features = extract_features(landmarks)
 
                 if features is None:
-                    failed_images += 1
-                    class_failed += 1
-
                     failed_writer.writerow([
                         str(image_path),
-                        letter,
+                        label,
                         "Invalid landmark scale"
                     ])
+
+                    failed_images += 1
+                    class_failed += 1
                     continue
 
-                # Save features and label
                 feature_writer.writerow(
-                    features.tolist() + [letter]
+                    features.tolist() + [label]
                 )
 
                 successful_images += 1
                 class_success += 1
 
             except Exception as error:
+                failed_writer.writerow([
+                    str(image_path),
+                    label,
+                    str(error)
+                ])
 
                 failed_images += 1
                 class_failed += 1
 
-                failed_writer.writerow([
-                    str(image_path),
-                    letter,
-                    str(error)
-                ])
-
-            # Progress every 500 images
             if index % 500 == 0:
                 print(
                     f"Processed {index}/{len(image_paths)}"
                 )
 
+        class_results.append((
+            label,
+            len(image_paths),
+            class_success,
+            class_failed
+        ))
+
         print(
-            f"{letter}: Success={class_success}, "
+            f"{label}: Success={class_success}, "
             f"Failed={class_failed}"
         )
 
 # =====================================
-# 6. Final report
+# 7. Final extraction report
 # =====================================
 
 print("\n========== EXTRACTION REPORT ==========")
 
+print(f"Classes processed: {len(CLASSES)}")
 print(f"Total images: {total_images}")
 print(f"Successful: {successful_images}")
 print(f"Failed: {failed_images}")
 
-if total_images > 0:
-    success_rate = successful_images / total_images * 100
+if total_images:
+    success_rate = (
+        successful_images / total_images
+    ) * 100
+
     print(f"Success rate: {success_rate:.2f}%")
 
-print(f"\nFeatures saved to: {OUTPUT_PATH}")
-print(f"Failed images saved to: {FAILED_PATH}")
-print("\nFeature extraction completed!")
+print("\nClass Summary:")
+print("-" * 55)
+
+for label, total, success, failed in class_results:
+    print(
+        f"{label:10} | Total: {total:5} | "
+        f"Success: {success:5} | Failed: {failed:5}"
+    )
+
+print("\n========== OUTPUT FILES ==========")
+print(f"Dataset: {OUTPUT_PATH}")
+print(f"Failed images: {FAILED_PATH}")
+print("\nV2 feature extraction completed!")

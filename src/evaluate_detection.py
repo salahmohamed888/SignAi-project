@@ -12,8 +12,13 @@ from PIL import Image
 DATASET_PATH = Path("data/raw/asl_alphabet_train")
 MODEL_PATH = Path("models/hand_landmarker.task")
 
-CLASSES = ["A", "B", "C", "D", "E",
-           "F", "G", "H", "I", "K"]
+CLASSES = [
+    "A", "B", "C", "D", "E", "F", "G",
+    "H", "I", "K", "L", "M", "N", "O",
+    "P", "Q", "R", "S", "T", "U", "V",
+    "W", "X", "Y",
+    "del", "nothing", "space"
+]
 
 SAMPLES_PER_CLASS = 100
 RANDOM_SEED = 42

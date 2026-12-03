@@ -4,14 +4,23 @@ __pycache__/
 *.py[cod]
 *.pyd
 
-# Virtual Environment
+# Virtual environments
 .venv/
 venv/
 env/
 
-# Dataset
+# Raw dataset
 data/raw/
-data/processed/splits/
+
+# Generated datasets
+data/processed/
+!data/processed/.gitkeep
+
+# Model files - large binary artifacts
+models/**/*.pkl
+models/**/*.joblib
+
+
 
 # Generated results
 results/failed_images.csv

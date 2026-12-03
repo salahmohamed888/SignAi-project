@@ -86,9 +86,11 @@ print("\nConfusion Matrix:")
 print(confusion_matrix(y_test, y_pred))
 
 # Save model
-output_path = Path("models/decision_tree_tuned.pkl")
+OUTPUT_PATH = Path(
+    "data/processed/v2/landmarks_dataset.csv"
+)
 
-joblib.dump(best_model, output_path)
+joblib.dump(best_model, OUTPUT_PATH)
 
 # Save grid results
 results_path = Path("results/decision_tree_grid_search.csv")
@@ -98,5 +100,5 @@ pd.DataFrame(grid_search.cv_results_).to_csv(
     index=False
 )
 
-print(f"\nModel saved to: {output_path}")
+print(f"\nModel saved to: {OUTPUT_PATH}")
 print(f"Grid results saved to: {results_path}")
